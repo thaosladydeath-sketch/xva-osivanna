@@ -1,0 +1,81 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ivanna · Mi libro de recuerdos</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><style>
+*{box-sizing:border-box}body{background:#f6eed4;color:#593f22;font:17px/1.55 Georgia;margin:0;text-align:center}main{max-width:650px;margin:auto;padding:32px 15px}small{font:12px Arial;letter-spacing:2px}h1{font:italic 60px Georgia;margin:5px}h2{font:italic 27px Georgia}article{padding:24px 16px;background:#fffaf0;border:1px solid #d8bd80;border-radius:14px;margin:18px 0;break-inside:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere}button{border:1px solid #917039;background:#76551f;color:white;border-radius:26px;padding:11px 17px;font:15px Georgia;margin:5px}strong{display:block;font:italic 22px Georgia;overflow-wrap:anywhere}img,video{display:block;max-width:100%;max-height:68vh;margin:12px auto;border-radius:8px}a{color:#73531f}input{width:90%;border:1px solid #d8bd80;padding:12px;border-radius:20px;background:#fffaf0;font-size:16px}#estado{font:14px Arial} @media print{button,input,#estado{display:none}}
+article{box-shadow:0 6px 25px #85612a10}article p{font-size:19px}article strong{overflow-wrap:anywhere}button:disabled{opacity:.6}main{border-top:4px double #b99955}button:focus-visible{outline:3px solid #b99955}.recuerdo{margin:18px auto 8px;font:14px Georgia;color:#755420}.recuerdo img{display:block;width:100%;max-height:76vh;object-fit:contain;border-radius:10px;cursor:zoom-in}.recuerdo span{display:inline-block;padding:12px} [hidden]{display:none!important}</style></head><body><main><small>18 · XII · 2026 &nbsp; ❧ &nbsp; MIS XV</small><h1>Ivanna</h1><h2>Mi libro de recuerdos</h2>
+<button id="actualizar">Actualizar</button><button onclick="window.print()">Imprimir</button><p id="estado">Abriendo…</p>
+<input type="search" placeholder="Buscar una firma o una frase" id="buscar"><div id="tarjetas"></div></main>
+<script>
+const el=id=>document.getElementById(id),crear=(tag,t)=>{const a=document.createElement(tag);a.textContent=t;return a};
+let key='',data,urls=[];
+ const urlXV='https://script.google.com/macros/s/AKfycbzMyxExfvaln2-J-KbbfR-ujrfZVTXiJxa-Dn6VfFXQvqkMCTxETu4BO6ORnujtMAyZGg/exec';
+async function pedir(n){
+ const response=await fetch(urlXV,{method:'POST',body:JSON.stringify({accion:'libroIvanna',llave:key,n:n||''}),credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});
+ const r=await response.json();
+ if(!r.ok)throw Error('Acceso no disponible');
+ return r.libro
+}
+const cola=[];
+let activas=0;
+function procesar(){
+ while(activas<2&&cola.length){
+  const item=cola.shift();
+  if(!item.isConnected)continue;
+  activas++;item.mostrar().finally(()=>{activas--;procesar()})
+ }
+}
+const obs=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ for(const e of entries)if(e.isIntersecting){obs.unobserve(e.target);cola.push(e.target)}
+ procesar()
+},{rootMargin:'450px 0px'}):null;
+function medio(c,f){
+ const panel=crear('div',''),b=crear('button',f.v?'▶ Ver video':'Reintentar'),estado=crear('span',f.v?'':'Cargando foto…');
+ panel.className='recuerdo';b.hidden=!f.v;panel.append(estado,b);c.append(panel);
+ panel.mostrar=async()=>{
+ b.hidden=true;estado.textContent=f.v?'Abriendo video…':'Cargando foto…';
+ try{
+ const r=await pedir(f.n);if(!panel.isConnected)return;
+ const s=atob(r.datos),a=new Uint8Array(s.length);
+ for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);
+ const url=URL.createObjectURL(new Blob([a],{type:r.tipo}));urls.push(url);
+ const media=document.createElement(f.v?'video':'img');
+ const link=crear('a','Descargar original');link.href=url;link.download=f.n;
+ media.onerror=()=>media.replaceWith(crear('p','Tu dispositivo no puede mostrar este formato. Puedes descargar el original.'));
+ if(f.v){media.controls=true;media.playsInline=true}
+ else{
+ media.alt='Recuerdo de los XV de Ivanna';media.decoding='async';
+ const grande=crear('a','');grande.href=url;grande.target='_blank';grande.rel='noopener';grande.append(media);
+ panel.replaceChildren(grande,link)
+ }
+ if(f.v)panel.replaceChildren(media,link);
+ media.src=url
+ }catch(e){b.hidden=false;b.textContent='Reintentar';estado.textContent='No se pudo cargar. '}
+ };
+ b.onclick=panel.mostrar;
+ if(!f.v){if(obs)obs.observe(panel);else queueMicrotask(()=>{cola.push(panel);procesar()})}
+}
+function pintar(){
+ if(!data)return; if(obs)obs.disconnect();cola.length=0;
+ urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+ const root=el('tarjetas'),q=el('buscar').value.toLowerCase().trim(),map=new Map(data.archivos.map(f=>[f.id,f])),usados=new Set();
+ root.replaceChildren();
+ for(const m of data.mensajes){
+ if(q&&!(m.nombre+' '+m.texto).toLowerCase().includes(q))continue;
+ const c=crear('article','');c.append(crear('small',new Date(m.fecha).toLocaleDateString('es-MX',{timeZone:'America/Mexico_City'})),crear('p',m.texto),crear('strong','— '+m.nombre));
+ for(const id of m.fotos){if(map.has(id)){medio(c,map.get(id));usados.add(id)}}
+ root.append(c)
+ }
+ if(!q){
+ const otros=data.archivos.filter(f=>!usados.has(f.id));
+ if(otros.length){root.append(crear('h2','Más fotos y videos'));for(const f of otros){const c=crear('article','');medio(c,f);root.append(c)}}
+ }
+ if(!root.children.length)root.append(crear('p',q?'No hay coincidencias.':'Aquí aparecerán tus recuerdos.'));
+}
+async function cargar(){
+ if(!key){el('estado').textContent='Ivanna, abre el enlace completo que recibiste para ver tus recuerdos.';el('buscar').hidden=true;document.querySelectorAll('button').forEach(b=>b.hidden=true);return}
+ el('actualizar').disabled=true;el('estado').textContent='Actualizando…';
+ try{data=await pedir();el('estado').textContent=data.mensajes.length+' dedicatorias · '+data.archivos.length+' archivos';pintar()}
+ catch(e){el('estado').textContent='No se pudo abrir el libro. Revisa el enlace privado y vuelve a intentar.'}
+ finally{el('actualizar').disabled=false}
+}
+el('actualizar').onclick=cargar;el('buscar').oninput=pintar;
+key=location.hash.slice(1);cargar();
+</script></body></html>
