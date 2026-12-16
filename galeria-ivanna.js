@@ -142,3 +142,64 @@ adminButton.onclick = async () => {
     adminWall.textContent = 'Ingresa con la cuenta de administración autorizada.';
   }
 };
+
+// Prueba privada de almacenamiento, sin modificar el horario normal
+{
+ const urlXV='https://script.google.com/macros/s/AKfycbzMyxExfvaln2-J-KbbfR-ujrfZVTXiJxa-Dn6VfFXQvqkMCTxETu4BO6ORnujtMAyZGg/exec';
+ const icon=uploadButton.parentElement.querySelector('.symbol');
+ let taps=0,last=0,clave='',busy=false;
+ const picker=document.createElement('input');
+ picker.type='file'; picker.accept='image/*,video/*'; picker.multiple=true; picker.hidden=true;
+ const button=document.createElement('button');button.type='button';button.className='btn';button.hidden=true;
+ button.textContent='Subir fotos y videos';
+ const note=document.createElement('div');note.style.cssText='white-space:pre-line;font:15px/1.5 Georgia;margin:12px 0;overflow-wrap:anywhere';
+ note.setAttribute('role','status');
+ const tiles=document.createElement('div');tiles.style.cssText='display:grid;grid-template-columns:repeat(2,1fr);gap:8px';
+ uploadButton.after(picker,button,note,tiles);
+ async function postXV(payload){
+   const r=await fetch(urlXV,{method:'POST',credentials:'omit',body:JSON.stringify({...payload,clave}),referrerPolicy:'no-referrer'});
+   if(!r.ok)throw Error('No se confirmó la conexión con Drive.');
+   const data=await r.json();
+   if(!data.ok)throw Error(data.error||'Drive no confirmó la subida.');
+   return data;
+ }
+ icon.style.touchAction='manipulation';
+ icon.addEventListener('click',async()=>{
+   if(busy)return;
+   const now=Date.now();if(now-last>2000)taps=0;last=now;
+   if(++taps<3)return;taps=0;
+   if(!validInvitation){note.textContent='Abre el enlace personalizado de un invitado válido.';return}
+   const key=prompt('Clave privada de la prueba de Drive');if(!key)return;
+   clave=key.trim();busy=true;note.textContent='Comprobando conexión…';
+   try{
+     await postXV({accion:'verificar'});
+     button.hidden=false;uploadButton.hidden=true;schedule.style.display='none';
+     note.textContent='Prueba real en Drive · Hasta 10 MB por archivo. Solo tú ves estas vistas previas.';
+   }catch(err){note.textContent='Sin conexión confirmada. Revisa la implementación y la clave. '+err.message}
+   finally{busy=false}
+ });
+ button.onclick=()=>{if(!busy)picker.click()};
+ picker.onchange=async()=>{
+   if(busy)return;
+   const list=[...picker.files];picker.value='';busy=button.disabled=true;
+   const log=[];
+   try{
+    for(const [i,f] of list.entries()){
+     note.textContent=log.join('\n')+'\nEnviando '+(i+1)+' de '+list.length+'…';
+     try{
+       if(f.size>10000000||!f.size)throw Error('Elige un archivo de hasta 10 MB.');
+       const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
+       const datos=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=()=>fail(Error('No se pudo leer.'));reader.readAsDataURL(f)});
+       const r=await postXV({tipo:f.type,hash,datos});
+       if(r.hash!==hash)throw Error('No se confirmó el original.');
+       log.push(f.name+(r.repetido?' · Ya estaba en Drive':' · Original verificado en Drive'));
+       if(!tiles.querySelector('[data-hash="'+hash+'"]')){
+         const m=document.createElement(f.type.startsWith('video/')?'video':'img');
+         m.dataset.hash=hash;m.src=URL.createObjectURL(f);m.controls=true;m.playsInline=true;m.style.cssText='width:100%;max-height:220px;object-fit:contain;border-radius:8px';tiles.prepend(m)
+       }
+     }catch(err){log.push(f.name+' · Sin confirmar. '+err.message)}
+    }
+   }finally{note.textContent=log.join('\n');busy=button.disabled=false}
+ };
+}
+
