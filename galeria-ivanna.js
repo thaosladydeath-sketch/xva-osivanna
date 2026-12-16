@@ -3,12 +3,12 @@
 const $=s=>document.getElementById(s),btn=$('publicar-foto'),input=$('foto-fiesta'),wall=$('fotos-muro'),note=$('fotos-estado'),info=$('fotos-horario');
 const codigo=(new URLSearchParams(location.search).get('c')||'').trim().toUpperCase();
 const make=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
-btn.textContent='Subir fotos y videos';btn.disabled=true;input.multiple=true;input.accept='image/*,video/*';
+btn.textContent='Compárteselo a Ivanna';btn.disabled=true;input.multiple=true;input.accept='image/*,video/*';
 info.hidden=false;info.textContent='Verificando tu invitación…';
 if(!/^[A-Z0-9-]{3,40}$/.test(codigo)){info.textContent='Abre tu enlace personalizado para ver y compartir recuerdos.';return}
-const update=make('button','Actualizar galería'),more=make('button','Ver más'),msg=make('div'),dlg=make('dialog'),box=make('div'),close=make('button','Cerrar');
+const update=make('button','Reintentar'),more=make('button','Ver más'),msg=make('div'),dlg=make('dialog'),box=make('div'),close=make('button','Cerrar');
 update.className=more.className=close.className='btn';more.hidden=true;
-wall.before(update,msg);wall.after(more);document.body.append(dlg);dlg.append(close,box);
+update.hidden=true;wall.before(update,msg);wall.after(more);document.body.append(dlg);dlg.append(close,box);
 wall.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:15px auto';
 dlg.style.cssText='max-width:96vw;max-height:93vh;text-align:center;background:#fff8df;color:#554725;padding:10px;border:0;border-radius:15px';
 for(const n of [info,msg,note])n.style.cssText='font:15px/1.5 Georgia;margin:12px auto;white-space:pre-line;overflow-wrap:anywhere';
@@ -98,59 +98,100 @@ async function load(start=0){
  update.disabled=more.disabled=true;msg.textContent='Cargando recuerdos…';
  try{
  const r=await api({accion:'lista',inicio:start});
- if(!busy)btn.disabled=false;
- info.textContent='Hasta 10 MB por archivo. Los demás invitados podrán ver y guardar lo que compartas.';
+ update.hidden=true;if(!busy)btn.disabled=false;
+ info.textContent='Elige tus fotos y videos y acompáñalos con unas palabras.';
  if(!start)wall.replaceChildren();
  for(const item of r.page)wall.append(card(item));offset=start+r.page.length;more.hidden=offset>=r.total;
  msg.textContent=r.total?'Nuestra galería · '+r.total:'¡Comparte el primer recuerdo!'
- }catch(e){msg.textContent=e.message;if(btn.disabled&&!busy)info.textContent='Pulsa Actualizar galería para volver a intentar.'}
+ }catch(e){update.hidden=false;msg.textContent=e.message;if(btn.disabled&&!busy)info.textContent='Pulsa Reintentar para volver a intentar.'}
  finally{update.disabled=more.disabled=false}
 }
-update.onclick=()=>load();more.onclick=()=>load(offset);btn.onclick=()=>{if(!busy)input.click()};
-const firmas=make('section'),caja=make('div'),nombre=make('input'),texto=make('textarea'),enviar=make('button','Enviar dedicatoria'),respuesta=make('div'),adjuntar=make('input'),etiqueta=make('label'),aclaracion=make('div');
+update.onclick=()=>load();more.onclick=()=>load(offset);
+const modal=make('dialog'),pick=make('button','＋ Elegir fotos y videos'),preview=make('div'),nombre=make('input'),texto=make('textarea'),send=make('button','Enviar a Ivanna'),salir=make('button','Cerrar'),estado=make('div'),titulo=make('h2','Para Ivanna'),aviso=make('p','Tu dedicatoria es privada. Los invitados podrán ver y guardar las fotos y videos. Máximo 10 MB por archivo.');
+const css=make('style',`
+#envioXV{box-sizing:border-box;width:min(440px,94vw);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #b3964e;border-radius:22px;background:#fff9e7;color:#594120;padding:20px;text-align:center;font:16px/1.4 Georgia;box-shadow:0 15px 55px #29160542}
+#envioXV::backdrop{background:#241b0ca6}
+#envioXV h2{font:italic 34px Georgia;margin:0 0 12px}
+#envioXV p,#envioXV [role=status]{font:14px/1.45 Georgia;margin:10px 0;overflow-wrap:anywhere}
+#envioXV button{font:16px Georgia;padding:12px 16px;border:1px solid #aa894a;background:#fff8e0;color:#6b4e1c;border-radius:30px;cursor:pointer}
+#envioXV button:disabled{opacity:.55}
+#envioXV .principal{background:#79591e;color:#fff;width:100%}
+#envioXV .cerrar{border:0;text-decoration:underline;background:none}
+#envioXV input,#envioXV textarea{box-sizing:border-box;width:100%;padding:12px;background:#fffef8;color:#443015;font:16px/1.4 Georgia;border:1px solid #d4bb80;border-radius:10px;margin:5px 0;display:block}
+#envioXV .fotos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+#envioXV figure{position:relative;margin:0;min-width:0;background:#efe3bc;border-radius:10px;overflow:hidden}
+#envioXV figure img,#envioXV figure video{display:block;width:100%;height:95px;object-fit:cover}
+#envioXV figcaption{font:12px Georgia;padding:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#envioXV figure button{position:absolute;top:2px;right:2px;color:white;background:#392b19d9;border:0;padding:0;width:32px;height:32px;font-size:22px}
+`);
+modal.id='envioXV';titulo.id='tituloXV';modal.setAttribute('aria-labelledby',titulo.id);
+nombre.placeholder='Tu nombre';nombre.maxLength=70;nombre.autocomplete='name';
+texto.placeholder='Escribe aquí tu dedicatoria…';texto.rows=4;texto.maxLength=1200;
+for(const e of [nombre,texto])e.setAttribute('aria-label',e.placeholder);
+for(const e of [send,pick,salir])e.type='button';
+preview.className='fotos';send.className='principal';salir.className='cerrar';estado.setAttribute('role','status');
+modal.append(titulo,pick,preview,nombre,texto,aviso,estado,send,salir);
+document.body.append(css,modal);
 let lote=[];
-caja.className='card';firmas.append(caja);btn.closest('section').after(firmas);
-nombre.placeholder='Tu nombre';nombre.maxLength=70;texto.placeholder='Escribe aquí lo que quieres decirle a Ivanna…';texto.maxLength=1200;texto.rows=5;
-for(const e of [nombre,texto]){e.style.cssText='display:block;width:100%;margin:12px auto;padding:13px;border:1px solid #c8aa67;background:#fffdf5;color:#554725;border-radius:10px;font:16px/1.45 Georgia;box-sizing:border-box';e.setAttribute('aria-label',e.placeholder)}
-adjuntar.type='checkbox';adjuntar.style.cssText='width:18px;height:18px;vertical-align:middle';etiqueta.hidden=true;
-aclaracion.textContent='Tu mensaje va al libro privado de Ivanna. Las fotos y videos se comparten con los invitados.';
-for(const e of [etiqueta,respuesta,aclaracion])e.style.cssText='font:15px/1.5 Georgia;color:#604819;margin:12px 0';
-respuesta.setAttribute('role','status');enviar.className='btn';enviar.type='button';
-caja.append(make('h2','Un mensaje para Ivanna'),make('p','Déjame unas palabras para recordar siempre esta noche.'),nombre,texto,aclaracion,etiqueta,make('br'),enviar,respuesta);
-function vincular(){
- etiqueta.hidden=!lote.length;adjuntar.checked=!!lote.length;
- etiqueta.replaceChildren(adjuntar,document.createTextNode(' Incluir en mi dedicatoria los archivos de mi última subida ('+lote.length+')'));
+btn.onclick=()=>{if(!busy){modal.showModal();modal.scrollTop=0}};
+pick.onclick=()=>{if(!busy)input.click()};
+salir.onclick=()=>modal.close();
+modal.oncancel=e=>{if(busy)e.preventDefault()};
+modal.onclose=()=>{if(lote.length||texto.value.trim())btn.textContent='Continuar mi envío'};
+function pintarLote(){
+ preview.replaceChildren();pick.textContent=lote.length?'＋ Agregar más':'＋ Elegir fotos y videos';
+ for(const item of lote){
+ const f=item.file,fig=make('figure'),v=f.type.startsWith('video/'),m=make(v?'video':'img'),quitar=make('button','×');
+ m.muted=true;m.playsInline=true;m.preload='metadata';m.alt=f.name;m.src=item.url;
+ quitar.type='button';quitar.disabled=busy||!!item.hash;quitar.setAttribute('aria-label','Quitar '+f.name);
+ quitar.onclick=()=>{if(busy||item.hash)return;lote=lote.filter(a=>a!==item);URL.revokeObjectURL(item.url);pintarLote();estado.textContent=''};
+ fig.append(m,make('figcaption',item.hash?'✓ Guardado':(v?'▶ ':'')+f.name));if(!item.hash)fig.append(quitar);preview.append(fig)
+ }
 }
-enviar.onclick=async()=>{
- if(busy||enviar.disabled)return;
- const n=nombre.value.trim(),t=texto.value.trim();
- if(!n||!t){respuesta.textContent='Escribe tu nombre y tu mensaje.';return}
- enviar.disabled=nombre.disabled=texto.disabled=adjuntar.disabled=true;const prev=btn.disabled;btn.disabled=true;respuesta.textContent='Guardando…';
- try{
- await api({accion:'firmar',nombre:n,texto:t,fotos:adjuntar.checked?[...lote]:[]});
- nombre.value=texto.value='';lote=[];vincular();respuesta.textContent='¡Gracias! Tu dedicatoria quedó en el libro de Ivanna.'
- }catch(e){respuesta.textContent=e.message}
- finally{enviar.disabled=nombre.disabled=texto.disabled=adjuntar.disabled=false;btn.disabled=prev}
+input.onchange=()=>{
+ const files=[...input.files];input.value='';if(busy||!files.length)return;
+ let omitidos=0;
+ for(const file of files){
+ if(!file.size||file.size>10000000||lote.length>=50||!['image/jpeg','image/png','image/webp','image/heic','image/heif','video/mp4','video/quicktime','video/webm'].includes(file.type)){omitidos++;continue}
+ lote.push({file,url:URL.createObjectURL(file)})
+ }
+ pintarLote();estado.textContent=omitidos?'Se omitieron '+omitidos+' archivos. Revisa el formato y el tamaño. Solo se enviarán los de la vista previa.':''
 };
-
-input.onchange=async()=>{
- const files=Array.from(input.files);input.value='';if(!files.length||busy)return;
- busy=btn.disabled=enviar.disabled=true;const log=[];lote=[];vincular();
+function bloquear(v){
+ busy=v;for(const e of [btn,pick,send,nombre,texto,salir])e.disabled=v;
+ for(const e of preview.querySelectorAll('button'))e.disabled=v
+}
+send.onclick=async()=>{
+ if(busy)return;
+ const n=nombre.value.trim(),t=texto.value.trim();
+ if(!t&&!lote.length){estado.textContent='Elige una foto o video, o escribe una dedicatoria.';return}
+ if((t&&!n)||(n&&!t)){estado.textContent=t?'Escribe tu nombre para firmar.':'Escribe una dedicatoria o borra el nombre para enviar solo archivos.';return}
+ bloquear(true);let guardado=false;
  try{
- for(const [i,f] of files.entries()){
- note.textContent=[...log,'Subiendo '+(i+1)+' de '+files.length+'… Mantén abierta la invitación.'].join('\n');
- try{
- if(!f.size||f.size>10000000)throw Error('Elige un archivo de hasta 10 MB.');
+ for(const [i,item] of lote.entries()){
+ if(item.hash)continue;
+ const f=item.file;
+ estado.textContent='Enviando '+(i+1)+' de '+lote.length+'… Mantén abierta la invitación.';
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
- const datos=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('No se pudo leer.'));reader.readAsDataURL(f)});
+ if(!lote.some(x=>x.hash===hash)){
+ const datos=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('No se pudo leer '+f.name));reader.readAsDataURL(f)});
  const r=await api({accion:'subir',tipo:f.type,hash,datos});
  if(r.hash!==hash)throw Error('No se verificó la copia.');
- if(!lote.includes(hash))lote.push(hash);
  if(f.type.startsWith('image/')){if(locales.size>=9)locales.delete(locales.keys().next().value);locales.set(hash,f)}
- log.push(f.name+(r.repetido?' · Ya estaba en la galería':' · Guardado y verificado'))
- }catch(e){log.push(f.name+' · '+e.message)}
  }
- }finally{busy=btn.disabled=enviar.disabled=false;vincular();note.textContent=log.join('\n');await load()}
+ item.hash=hash
+ }
+ if(t){
+ estado.textContent='Guardando tu dedicatoria…';
+ await api({accion:'firmar',nombre:n,texto:t,fotos:[...new Set(lote.map(x=>x.hash))]})
+ }
+ guardado=true;note.textContent=t?(lote.length?'¡Gracias! Tu dedicatoria y tus archivos quedaron juntos en el libro de Ivanna.':'¡Gracias! Ivanna recibió tu dedicatoria.'):'¡Gracias! Tus archivos se guardaron en la galería.';
+ lote.forEach(x=>URL.revokeObjectURL(x.url));lote=[];nombre.value=texto.value=estado.textContent='';btn.textContent='Compárteselo a Ivanna';send.textContent='Enviar a Ivanna';modal.close()
+ }catch(e){
+ const total=new Set(lote.filter(x=>x.hash).map(x=>x.hash)).size;
+ estado.textContent=(total?'Archivos ya guardados: '+total+'. ':'')+e.message+' Tu envío quedó pendiente. Intenta de nuevo.';
+ send.textContent='Reintentar envío'
+ }finally{bloquear(false);pintarLote();if(guardado)await load()}
 };
 load();
 })();
